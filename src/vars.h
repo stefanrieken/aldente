@@ -1,7 +1,8 @@
 
 // Central type definitions for flexibility of future redefinition:
 
-typedef char * UniqueString, * HeapString;
+typedef char * StringPtr; // heap strings; or unique strings BUT those may reallocate(!)
+typedef uintptr_t UniqueString; // that's why we should work with indices only (OR switch to a linked list)
 typedef intptr_t SInt;
 typedef uintptr_t UInt;
 
@@ -27,6 +28,14 @@ enum TypeTag {
     TT_STRUCT
 };
 
+typedef union {
+    SInt i;
+    UInt u;
+    UniqueString uqi;
+    StringPtr str;
+    FrameRef frame;
+} Value;
+
 typedef struct Variable {
     UniqueString name;
 
@@ -42,11 +51,11 @@ typedef struct Variable {
         TypeTag tag;
     } type;
 */
-    union {
-        SInt i;
-        UInt u;
-        UniqueString str;
-        HeapString txt;
-        FrameRef frame;
-    } val;
+    Value value;
 } Variable;
+
+extern Variable null_var;
+
+int define(Array * ctx, UniqueString name, Value value);
+// by name
+Variable * lookup(Array * ctx, UniqueString name);

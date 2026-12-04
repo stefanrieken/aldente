@@ -4,14 +4,13 @@
 #include <string.h>
 
 #include "pasta.h"
+#include "vars.h"
 
 #define push_arg(n) argstack->vals.arg[argstack->len++] = n
 
 #define fetch_next() code->vals.code[pc++]
 
-intptr_t lookup(intptr_t x) { return x; } // TODO implement vars
-
-void run_code() {
+intptr_t run_code(Array * ctx) {
     int result = 0;
     int n;
 
@@ -33,18 +32,47 @@ void run_code() {
                     push_arg(n);
                     break;
 
+                // Big heap of overly clever fall-throughs:
+                case STRW:
+                    n += fetch_next() << 24;
+                case STR3B:
+                    n += fetch_next() << 16;
+                case STR2B:
+                    n += fetch_next() << 8;
+                case STRB:
+                    n += fetch_next();
+                    push_arg((intptr_t) unique_strings->vals.str[n]);
+                    break;
+
+                // Big heap of overly clever fall-throughs:
+                case LBLW:
+                    n += fetch_next() << 24;
+                case LBL3B:
+                    n += fetch_next() << 16;
+                case LBL2B:
+                    n += fetch_next() << 8;
+                case LBLB:
+                    n += fetch_next();
+                    push_arg((intptr_t) n);
+                    break;
+
                 case PUSH1:
                     push_arg(1);
                     break;
                 case PUSH_RESULT:
+                    //printf("Pushing result %d\n", result);
                     push_arg(result);
                     break;
-                case REF:
-                    push_arg(lookup(fetch_next()));
+                case REFB:
+                    push_arg(lookup(ctx, fetch_next())->value.i);
                     break;
                 case SKIP:
-                    n = fetch_next(); // TODO probably more than 8 bits?
-                    pc += n; // TODO += or = ?
+                    n = fetch_next();
+                    n |= fetch_next() << 8;
+                    n |= fetch_next() << 16;
+                    //printf("Skipping %d to %d\n", n, pc+n);
+                    push_arg(pc);
+                    pc += n;
                     break;
                 case EVAL1:
                 case EVAL2:
@@ -55,9 +83,11 @@ void run_code() {
                     n = cmd & 0b111; // and fall through:
                 case EVAL:
                     if (n == 0) n = fetch_next();
+                    //printf("Eval'ing %d\n", n);
                     int expr_idx = argstack->len-n;
                     int prim = argstack->vals.arg[expr_idx];
-                    result = prim_group_cb[prim >> 5](prim & 0b00011111, expr_idx);
+                    result = prim_group_cb[prim >> 5](ctx, prim & 0b00011111, expr_idx);
+                    //printf("Eval result: %d\n", result);
                     argstack->len = expr_idx; // reduce argstack after eval
                     break;
             }
@@ -65,6 +95,6 @@ void run_code() {
         cmd = code->vals.code[pc++];
     }
 
-    // Only push the last return value from an expression sequence
-    push_arg(result);
+    // Only return the last return value from an expression sequence
+    return result;
 }

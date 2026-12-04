@@ -1,26 +1,21 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <stdbool.h>
 
 #include "pasta.h"
-
-// In reverse order of precedence where possible (not that we use that)
-char * int_prim_names[] = {
-    "<<", ">>",
-    "|", "&", "^",
-    "||", "&&",
-    "-", "+", "%", "/", "*",
-    NULL
-};
+#include "vars.h"
+#include "model.h"
 
 enum {
     LSL, LSR,
     OR, AND, XOR,
     LOR, LAND,
-    MINUS, PLUS, REMAINDER, DIV, TIMES
+    MINUS, PLUS, REMAINDER, DIV, TIMES,
+    EQ
 };
 
-intptr_t int_prim_group_cb(Bytecode cmd, int expr_idx) {
+intptr_t int_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
     intptr_t result = 0;
     switch(cmd) {
         case LSL:
@@ -71,15 +66,52 @@ intptr_t int_prim_group_cb(Bytecode cmd, int expr_idx) {
             result = argstack->vals.arg[expr_idx+1] % argstack->vals.arg[expr_idx+2];
             break;
         case DIV:
-            result = argstack->vals.arg[expr_idx+1] ^ argstack->vals.arg[expr_idx+2];
+            result = argstack->vals.arg[expr_idx+1] / argstack->vals.arg[expr_idx+2];
             break;
         case TIMES:
             result = 1;
             for (int i=expr_idx+1;i<argstack->len; i++) {
                 result *= argstack->vals.arg[i];
             }
+            break;
+        case EQ:
+            result = argstack->vals.arg[expr_idx+1] == argstack->vals.arg[expr_idx+2];
+            break;
         break;
     }
 
     return result;
+}
+
+// Dry run integer calculations
+extern Array * args_model;
+extern int IntType;
+intptr_t model_int_prim_group_cb(Array * vars_model, Bytecode cmd, int expr_idx, int expr_start) {
+
+    for (int i = expr_idx+1; i < args_model->len; i++) {
+        if (args_model->vals.mvar[i].type.i != IntType) { printf("Compile time warning: did you mean to supply integer arguments?\n"); }
+    }
+
+    // for now just unwind the index and return integer result type
+    args_model->len -= args_model->len-expr_idx;
+    //printf("You made it to the model int prim group cb. Args left: %d\n", args_model->len);
+    return IntType;
+}
+
+void register_int_prims() {
+    int prim_group = add_primitive_group(int_prim_group_cb, model_int_prim_group_cb);
+    // In reverse order of precedence where possible (not that we use that)
+    add_primitive("<<", prim_group, LSL);
+    add_primitive(">>", prim_group, LSR);
+    add_primitive("|", prim_group, OR);
+    add_primitive("&", prim_group, AND);
+    add_primitive("^", prim_group, XOR);
+    add_primitive("||", prim_group, LOR);
+    add_primitive("&&", prim_group, LAND);
+    add_primitive("-", prim_group, MINUS);
+    add_primitive("+", prim_group, PLUS);
+    add_primitive("%", prim_group, REMAINDER);
+    add_primitive("/", prim_group, DIV);
+    add_primitive("*", prim_group, TIMES);
+    add_primitive("=", prim_group, EQ);
 }

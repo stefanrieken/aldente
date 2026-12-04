@@ -1,7 +1,8 @@
 # Pasta al Dente
 A bytecode based Pasta implementation for general (and possibly shell) purposes.
 
-Current status: can run a precompiled test expression.
+Current status: can run integer expressions, sub-expressons, and if-statements
+and loops with blocks.
 
 ## Common Pasta features
 - Simple but unambiguous one-pass syntax

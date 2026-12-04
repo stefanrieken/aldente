@@ -2,9 +2,14 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
+#include <stdbool.h>
 
 #include "pasta.h"
+#include "vars.h"
+#include "model.h"
 
+Array * global_ctx;
 Array * argstack;
 
 #define push_arg(n) argstack->vals.arg[argstack->len++] = n
@@ -14,29 +19,60 @@ int pc;
 
 #define fetch_next() code[pc++]
 
+// int == index into global ctx (idx allows for re-allocation)
+int UndefinedType, TypeType, PrimitiveType, IntType, StringType;
 
-#define N_GROUPS 2
-PrimGroupCb prim_group_cb[N_GROUPS] = {
-    NULL, // well, we could enlist the core function from below
-    int_prim_group_cb
-};
+// Dynamically register primitives so that they appear on (model) var stack.
+// This allows both for the model stack to function as parse time lookup table,
+// and for user defined values to shadow primitives.
+int n_prim_groups;
+PrimGroupCb prim_group_cb[8]; // max 3-bit prim group values
+ModelPrimGroupCb model_prim_group_cb[8]; // max 3-bit prim group values
 
-// ...groups of lists of strings...
-char ** prim_names[N_GROUPS] = {
-    NULL, // core commands have no source code representation
-    int_prim_names
-};
+int add_primitive_group(PrimGroupCb cb, ModelPrimGroupCb modelcb) {
+    prim_group_cb[n_prim_groups] = cb;
+    model_prim_group_cb[n_prim_groups] = modelcb;
+    return n_prim_groups++;
+}
 
+// Define on both runtime and model var stack
+// Caller should still set type
+int define_builtin(ModelVariable ** mv, char * name, Value val) {
+    UniqueString uqstr_idx = unique_string(name);
+    //char * str = unique_strings->vals.str[uqstr_idx];
+    int var = define(global_ctx, uqstr_idx, val);
+    *mv = mv_add_var(uqstr_idx, val);
+
+    return var;
+}
+
+int add_primitive(char * name, int prim_group, int idx_in_group) {
+    int val = (prim_group << 5) | idx_in_group;
+    ModelVariable * mv;
+    /* int var =*/ define_builtin(&mv, name, (Value) val);
+    mv_set_type(mv, (Value) PrimitiveType, true);
+    return val;
+}
+
+extern Array * vars_model;
 Bytecode bytecode_for_primitive(char * name) {
-    for (int group = 1; group< N_GROUPS; group++) {
-        int prim=0;
-        while (prim_names[group][prim] != NULL) {
-            if(strcmp(prim_names[group][prim], name) == 0) return prim | (group << 5);
-            prim++;
+    // Resolve primitive ref on model var stack; this allows for shadowing.
+    // Effectively all of the _model_ stack should be in current scope,
+    // so a simple front-to-back search should do
+    int uqstr_idx = unique_string(name);
+
+    //printf("Looking up var with uqstr #%d \'%s\' %d\n", uqstr_idx, name, vars_model->len);
+
+    for (int i=vars_model->len-1; i>=0; i--) {
+        ModelVariable * mv = &vars_model->vals.mvar[i];
+        if (mv->name == uqstr_idx) {
+            if (mv->type.i == PrimitiveType) { return (Bytecode) mv->val.i; }
+            else return 0; // shadowed by other var; reflect that in the outcome`
         }
     }
     return 0; // since first group is core prims, zero is a good null value
 }
+// END dynamic prims
 
 // I guess signed ints should work as follows:
 // 1. Allow for a relatively short representation of e.g. -1, at the cost of, say, 255 or 65535
@@ -68,13 +104,20 @@ void short_cmd(Bytecode cmd, int16_t arg) {
 // Store a 24-bit literal, save a byte :)
 // This keeps unsigned 16-bit values like 65535 from turning into word size
 // Of course this requires dedicated byte codes to be useful
-void long_cmd(Bytecode cmd, int16_t arg) {
-    add_cmd(cmd, arg, 2);
+void long_cmd(Bytecode cmd, int32_t arg) {
+    add_cmd(cmd, arg, 3);
 }
 
 // For those days where you just want to push a pointer
 void word_cmd(Bytecode cmd, intptr_t arg) {
     add_cmd(cmd, arg, sizeof(intptr_t));
+}
+
+void fit_cmd(Bytecode cmd, intptr_t arg) {
+    if(arg <= 127) byte_cmd(cmd, arg);
+    else if (arg <= 32767) short_cmd(cmd+1, arg);
+    else if (arg <= 8338607) long_cmd(cmd+1, arg);
+    else word_cmd(cmd+1, arg);
 }
 
 Array * unique_strings;
@@ -90,26 +133,35 @@ int unique_string(char * str) {
         unique_strings->vals.str = realloc(unique_strings->vals.str, unique_strings->size);
     }
 
-    // assumed: we get to keep this string
-    unique_strings->vals.str[unique_strings->len++] = str;
+    // store a (hopefully allocation efficient) copy
+    unique_strings->vals.str[unique_strings->len] = strdup(str);
+
+    return unique_strings->len++;
+}
+
+void add_builtin_types() {
+    // Add built-in types so that we may typecheck in future
+    // TODO but globablly keep the runtime types rather than the model stack ones,
+    // as these are referred to in code. Keep a (struct or value) pointer to this.
+    ModelVariable * un, * mv;
+
+    UndefinedType = define_builtin(&un, "Undefined", (Value) 0);
+
+    TypeType = define_builtin(&mv, "Type", (Value) 0);
+    mv_set_type(un, (Value) TypeType, true);
+    mv_set_type(mv, (Value) TypeType, true);
+
+    PrimitiveType = define_builtin(&mv, "Primitive", (Value) 0);
+    mv_set_type(mv, (Value) TypeType, true);
+    IntType = define_builtin(&mv, "Int", (Value) 0);
+    mv_set_type(mv, (Value) TypeType, true);
+    StringType = define_builtin(&mv, "String", (Value) 0);
+    mv_set_type(mv, (Value) TypeType, true);
 }
 
 int main (int argc, char ** argv) {
     unique_strings = calloc(sizeof(Array), 1);
     code = calloc(sizeof(Array), 1);
-
-    // Test expression: * 7 (* 3 2)
-    void_cmd(bytecode_for_primitive("*"));
-    byte_cmd(PUSHB, 7);
-    void_cmd(bytecode_for_primitive("*"));
-    byte_cmd(PUSHB, 3);
-    byte_cmd(PUSHB, 2);
-    void_cmd(EVAL3);
-    void_cmd(PUSH_RESULT);
-    byte_cmd(EVAL, 3); // variation from before
-    void_cmd(DONE);
-
-    printf("Code len: %d\n", code->len);
 
     pc = 0;
     argstack = malloc(sizeof(Array));
@@ -117,6 +169,22 @@ int main (int argc, char ** argv) {
     argstack->vals.arg = (intptr_t*) malloc(sizeof(intptr_t)  * argstack->size);
     argstack->len = 0;
 
-    run_code();
-    printf("Result: %d\n", argstack->vals.arg[--(argstack->len)]);
+    global_ctx = calloc(sizeof(Array), 1);
+
+    init_models(); // the model var- and argstack
+    add_builtin_types();
+
+    n_prim_groups = 1; // reserve first prim group to encode core commands
+    register_base_prims();
+    register_int_prims();
+
+    if (isatty(fileno(stdin))) printf("READY.\n> ");
+    while (parse(stdin, 0) != EOF) {
+        void_cmd(DONE);
+        intptr_t result = run_code(global_ctx);
+        if (isatty(fileno(stdin))) printf("[%d]\n> ", result);
+        code->len--; // remove DONE to append more (alternative: cleanup previous code)
+        pc--; // same 
+    }
+    if (isatty(fileno(stdin))) printf("\n");
 }
