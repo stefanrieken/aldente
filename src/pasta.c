@@ -20,7 +20,8 @@ int pc;
 #define fetch_next() code[pc++]
 
 // int == index into global ctx (idx allows for re-allocation)
-int UndefinedType, TypeType, PrimitiveType, IntType, StringType;
+int UndefinedType, TypeType, PrimitiveType, IntType, StringType, CtxType, ClosureType;
+int UQSTR_CLOSURE, UQSTR_PARENT;
 
 // Dynamically register primitives so that they appear on (model) var stack.
 // This allows both for the model stack to function as parse time lookup table,
@@ -82,8 +83,9 @@ void add_cmd(Bytecode cmd, intptr_t arg, int arg_size) {
     if (code->len+arg_size+1 > code->size) { code->size += 256; code->vals.code = realloc(code->vals.code, code->size); }
     code->vals.code[code->len++] = cmd;
     while(arg_size > 0) {
-        code->vals.code[code->len++] = arg & 0xFF; // little endian
-        arg = arg >> 8;
+        int shifted = (arg_size == 1) ? arg : (arg >> ((arg_size-1) * 8));
+        code->vals.code[code->len++] = shifted & 0xFF; // big endian(!) to aid in variant decoding; see core.c
+        //arg = arg >> 8;
         arg_size--;
     }
 }
@@ -98,6 +100,7 @@ void byte_cmd(Bytecode cmd, int8_t arg) {
 }
 
 void short_cmd(Bytecode cmd, int16_t arg) {
+    printf("short cmd\n");
     add_cmd(cmd, arg, 2);
 }
 
@@ -116,8 +119,8 @@ void word_cmd(Bytecode cmd, intptr_t arg) {
 void fit_cmd(Bytecode cmd, intptr_t arg) {
     if(arg <= 127) byte_cmd(cmd, arg);
     else if (arg <= 32767) short_cmd(cmd+1, arg);
-    else if (arg <= 8338607) long_cmd(cmd+1, arg);
-    else word_cmd(cmd+1, arg);
+    else if (arg <= 8338607) long_cmd(cmd+2, arg);
+    else word_cmd(cmd+3, arg);
 }
 
 Array * unique_strings;
@@ -157,7 +160,21 @@ void add_builtin_types() {
     mv_set_type(mv, (Value) TypeType, true);
     StringType = define_builtin(&mv, "String", (Value) 0);
     mv_set_type(mv, (Value) TypeType, true);
+
+    CtxType = define_builtin(&mv, "Context", (Value) 0);
+    mv_set_type(mv, (Value) TypeType, true);
+    ClosureType = define_builtin(&mv, "Closure", (Value) 0);
+    mv_set_type(mv, (Value) TypeType, true);
+
+    UQSTR_CLOSURE = unique_string("(closure)");
+    UQSTR_PARENT  = unique_string("(parent)");
 }
+
+extern char * parse_error;
+extern int line, col;
+extern int buf;
+
+extern Array * args_model;
 
 int main (int argc, char ** argv) {
     unique_strings = calloc(sizeof(Array), 1);
@@ -179,12 +196,21 @@ int main (int argc, char ** argv) {
     register_int_prims();
 
     if (isatty(fileno(stdin))) printf("READY.\n> ");
+    line=1; col=0;
+
+    parse_error = NULL;
+    buf = -1;
+
     while (parse(stdin, 0) != EOF) {
+        if (parse_error) {
+            parse_error = NULL;
+            continue;
+        }
         void_cmd(DONE);
         intptr_t result = run_code(global_ctx);
         if (isatty(fileno(stdin))) printf("[%d]\n> ", result);
         code->len--; // remove DONE to append more (alternative: cleanup previous code)
-        pc--; // same 
+        pc--; // same
     }
     if (isatty(fileno(stdin))) printf("\n");
 }

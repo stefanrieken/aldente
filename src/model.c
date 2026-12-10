@@ -74,3 +74,11 @@ intptr_t mv_eval(int argn, int code_start) {
     int prim = args_model->vals.mvar[start].val.i;
     return model_prim_group_cb[prim >> 5](vars_model, prim & 0b00011111, args_model->len-argn, code_start);
 }
+
+ModelValue * mv_lookup(UniqueString name) {
+    for(int i = vars_model->len-1;i>=0;i--) {
+        if(vars_model->vals.mvar[i].name == name) return &vars_model->vals.mvar[i];
+        //else printf("%s is not %s\n", unique_strings->vals.str[vars_model->vals.mvar[i].name], unique_strings->vals.str[name]);
+    }
+    return NULL;
+}

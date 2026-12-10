@@ -1,8 +1,9 @@
 # Pasta al Dente
 A bytecode based Pasta implementation for general (and possibly shell) purposes.
 
-Current status: can run integer expressions, sub-expressons, and if-statements
-and loops with blocks.
+Current status:
+- Can run a subset of the standard Pasta testset (some primitives are yet todo)
+- Demonstrates some compile time checking
 
 ## Common Pasta features
 - Simple but unambiguous one-pass syntax
@@ -18,6 +19,9 @@ Call system / (internal) vm similar to what is used in Sgetti, i.e.:
   (TODO will we use this?)
 
 ## Frames
+(Note: the current implementation uses a continuous stack after all. Read this
+bit as a vision document.)
+
 Memory usage is centered around the use of Frames.
 Frames have a parent pointer structure.
 

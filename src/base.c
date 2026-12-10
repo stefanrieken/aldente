@@ -10,14 +10,44 @@
 int PRIM_CALL;
 
 enum {
-    CALL, DEFINE, SET, RETURN, IF, LOOP, PRINT, LS
+    BIND, CALL, ARGS, DEFINE, SET, RETURN, IF, LOOP, PRINT, LS
 };
+
+void eval() {
+}
 
 intptr_t base_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
     intptr_t result = 0;
+    int saved_pc;
+    int saved_ctx;
+
     switch(cmd) {
+        case BIND:
+            // TODO if we are ever to do proper lookup by index,
+            // then merely saving the closure's position won't tell us the
+            // start of the parent context. Instead, we may be forced to make
+            // a (stack) object after all, or to use negative offsets.
+            result = define(ctx, UQSTR_CLOSURE, (Value) argstack->vals.arg[expr_idx+1]);
+            break;
         case CALL:
-            printf("Function calls not yet implemented\n");
+            // Like 'if' etc., function invocation presently just extends the current ctx.
+            // That is OK until you want to keep ctxs as structs. But that is for later.
+            saved_pc = pc;
+            saved_ctx = ctx->len;
+            int closure = argstack->vals.arg[expr_idx+1]; // = index of closure at ctx
+            define(ctx, UQSTR_PARENT, (Value) closure); // = index of closure at ctx
+            pc = ctx->vals.var[closure].value.i;
+            result = run_code(ctx);
+            ctx->len = saved_ctx;
+            pc = saved_pc;
+            break;
+        case ARGS:;
+            int n = argstack->len - expr_idx;
+            for (int i=expr_idx+1;i<argstack->len;i++) {
+                UniqueString name = (UniqueString) argstack->vals.arg[i];
+                Value val = (Value) argstack->vals.arg[i-n];
+                define(ctx, name, val);
+            }
             break;
         case DEFINE:
             result = define(ctx, (UniqueString) argstack->vals.arg[expr_idx+1], (Value) argstack->vals.arg[expr_idx+2]);
@@ -33,14 +63,14 @@ intptr_t base_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
             if (argstack->vals.arg[expr_idx+1]) {
                 int saved_pc = pc;
                 int saved_ctx = ctx->len;
-                pc = argstack->vals.arg[expr_idx+2]; // TODO don't just assume arg is a block (parse time enforce?)
+                pc = argstack->vals.arg[expr_idx+2]; // TODO don't just assume arg is a block (parse time enforce)
                 result = run_code(ctx);
                 ctx->len = saved_ctx; // no new ctx, but keep new definitions local to block
                 pc = saved_pc;
             } else if (argstack->len > expr_idx+3) {
                 int saved_pc = pc;
                 int saved_ctx = ctx->len;
-                pc = argstack->vals.arg[expr_idx+3]; // TODO don't just assume arg is a block (parse time enforce?)
+                pc = argstack->vals.arg[expr_idx+3]; // TODO don't just assume arg is a block (parse time enforce)
                 result = run_code(ctx);
                 ctx->len = saved_ctx; // no new ctx, but keep new definitions local to block
                 pc = saved_pc;
@@ -48,18 +78,20 @@ intptr_t base_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
 
             break;
         case LOOP:
-            int saved_pc = pc;
-            int saved_ctx = ctx->len;
+            saved_pc = pc;
+            saved_ctx = ctx->len;
             do {
-                pc = argstack->vals.arg[expr_idx+1]; // TODO don't just assume arg is a block (parse time enforce?)
+                pc = argstack->vals.arg[expr_idx+1]; // TODO don't just assume arg is a block (parse time enforce)
                 result = run_code(ctx);
                 ctx->len = saved_ctx; // no new ctx, but keep new definitions local to block
             } while(result);
             pc = saved_pc;
             break;
         case PRINT:
-            result = argstack->vals.arg[expr_idx+1];
-            printf("%s", (char *) result);
+            for (int i=expr_idx+1;i<argstack->len;i++) {
+                result = argstack->vals.arg[i];
+                printf("%s", (char *) result);
+            }
             break;
         case LS:
             printf("Runtime vars:");
@@ -73,19 +105,43 @@ intptr_t base_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
 }
 
 extern Array * args_model;
-extern int UndefinedType;
+extern char *parse_error;
 intptr_t model_base_prim_group_cb(Array * vars_model, Bytecode cmd, int expr_idx, int expr_start) {
     //printf("You have made it to the model base prim group cb\n");
     intptr_t result = UndefinedType;
+    ModelValue * val;
+    ModelVariable * mv;
 
     switch(cmd) {
+        case BIND:
+            val = &args_model->vals.mvar[expr_idx+1];
+            mv = mv_add_var(UQSTR_CLOSURE, val->val);
+            mv->flags = val->flags;
+            mv_set_type(mv, (Value) ClosureType, true);
+            result = ClosureType;
+            break;
+        case CALL:
+            val = &args_model->vals.mvar[expr_idx+1];
+            if (val->type.i != ClosureType) { parse_error = "not a function"; }
+            break;
+        case ARGS:
+            for (int i=expr_idx+1;i<args_model->len;i++) {
+                UniqueString name = (UniqueString) args_model->vals.mvar[i].val.i;
+                //printf("Modeling %s\n", unique_strings->vals.str[name]);
+                mv = mv_add_var(name, (Value) 0);
+                mv->flags=IS_ARG; // no known value
+                mv_set_type(mv, (Value) UndefinedType, false);
+            }
+            break;
         case DEFINE:;
             int uqstr = args_model->vals.mvar[expr_idx+1].val.i;
             //printf("Modeling var %s\n", unique_strings->vals.str[uqstr]);
-            ModelValue * val = &args_model->vals.mvar[expr_idx+2];
+            val = &args_model->vals.mvar[expr_idx+2];
             //printf("Value known: %d\n", val->flags & VALUE_KNOWN);
-            ModelVariable * mv = mv_add_var(uqstr, args_model->vals.mvar[expr_idx+2].val);
+            mv = mv_add_var(uqstr, val->val);
+            mv_set_type(mv, val->type, false); // derive type from value
             mv->flags = val->flags; // take over VALUE_KNOWN
+            result = val->type.i;
             break;
     }
 
@@ -96,7 +152,9 @@ intptr_t model_base_prim_group_cb(Array * vars_model, Bytecode cmd, int expr_idx
 
 void register_base_prims() {
     int prim_group = add_primitive_group(base_prim_group_cb, model_base_prim_group_cb);
+    add_primitive("bind", prim_group, BIND);
     PRIM_CALL = add_primitive("call", prim_group, CALL);
+    add_primitive("args", prim_group, ARGS);
     add_primitive("define", prim_group, DEFINE);
     add_primitive("set", prim_group, SET);
     add_primitive("return", prim_group, RETURN);

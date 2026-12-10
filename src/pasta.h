@@ -88,4 +88,6 @@ int parse(FILE * file, int depth);
 intptr_t run_code(Array * ctx);
 
 
-extern int UndefinedType, PrimitiveType, StringType, IntType;
+extern int UndefinedType, PrimitiveType, StringType, IntType, CtxType, ClosureType;
+
+extern int UQSTR_CLOSURE, UQSTR_PARENT;

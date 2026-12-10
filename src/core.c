@@ -41,6 +41,7 @@ intptr_t run_code(Array * ctx) {
                     n += fetch_next() << 8;
                 case STRB:
                     n += fetch_next();
+                    //printf("pushing unique string #%d as %s\n", n, unique_strings->vals.str[n]);
                     push_arg((intptr_t) unique_strings->vals.str[n]);
                     break;
 
@@ -67,9 +68,10 @@ intptr_t run_code(Array * ctx) {
                     push_arg(lookup(ctx, fetch_next())->value.i);
                     break;
                 case SKIP:
-                    n = fetch_next();
+                    // we now do little endian encoding to favour the above fall-throughs
+                    n = fetch_next() << 16;
                     n |= fetch_next() << 8;
-                    n |= fetch_next() << 16;
+                    n |= fetch_next();
                     //printf("Skipping %d to %d\n", n, pc+n);
                     push_arg(pc);
                     pc += n;

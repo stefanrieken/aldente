@@ -89,7 +89,11 @@ extern int IntType;
 intptr_t model_int_prim_group_cb(Array * vars_model, Bytecode cmd, int expr_idx, int expr_start) {
 
     for (int i = expr_idx+1; i < args_model->len; i++) {
-        if (args_model->vals.mvar[i].type.i != IntType) { printf("Compile time warning: did you mean to supply integer arguments?\n"); }
+        int type = args_model->vals.mvar[i].type.i;
+        if (type != IntType) {
+            printf("Compile time warning: expected Int, got %s\n",
+                    unique_strings->vals.str[vars_model->vals.mvar[type].name]);
+        }
     }
 
     // for now just unwind the index and return integer result type
