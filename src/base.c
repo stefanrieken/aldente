@@ -10,7 +10,7 @@
 int PRIM_CALL;
 
 enum {
-    BIND, CALL, ARGS, DEFINE, SET, RETURN, IF, LOOP, PRINT, LS
+    BIND, CALL, ARGS, DEFINE, SET, RETURN, IF, LOOP, PRINT, LS, ADD, SUB
 };
 
 void eval() {
@@ -20,6 +20,7 @@ intptr_t base_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
     intptr_t result = 0;
     int saved_pc;
     int saved_ctx;
+    Variable * var;
 
     switch(cmd) {
         case BIND:
@@ -99,6 +100,16 @@ intptr_t base_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
                 printf(" %s", unique_strings->vals.str[ctx->vals.var[i].name]);
             }
             break;
+        case ADD:
+            var = lookup(ctx, (UniqueString) argstack->vals.arg[expr_idx+1]);
+            var->value.i += argstack->vals.arg[expr_idx+2];
+            result = var->value.i;
+            break;
+        case SUB:
+            var = lookup(ctx, (UniqueString) argstack->vals.arg[expr_idx+1]);
+            var->value.i -= argstack->vals.arg[expr_idx+2];
+            result = var->value.i;
+            break;
     }
 
     return result;
@@ -111,6 +122,7 @@ intptr_t model_base_prim_group_cb(Array * vars_model, Bytecode cmd, int expr_idx
     intptr_t result = UndefinedType;
     ModelValue * val;
     ModelVariable * mv;
+    intptr_t uqstr;
 
     switch(cmd) {
         case BIND:
@@ -134,7 +146,7 @@ intptr_t model_base_prim_group_cb(Array * vars_model, Bytecode cmd, int expr_idx
             }
             break;
         case DEFINE:;
-            int uqstr = args_model->vals.mvar[expr_idx+1].val.i;
+            uqstr = args_model->vals.mvar[expr_idx+1].val.i;
             //printf("Modeling var %s\n", unique_strings->vals.str[uqstr]);
             val = &args_model->vals.mvar[expr_idx+2];
             //printf("Value known: %d\n", val->flags & VALUE_KNOWN);
@@ -142,6 +154,14 @@ intptr_t model_base_prim_group_cb(Array * vars_model, Bytecode cmd, int expr_idx
             mv_set_type(mv, val->type, false); // derive type from value
             mv->flags = val->flags; // take over VALUE_KNOWN
             result = val->type.i;
+            break;
+        case SET:
+        case ADD:
+        case SUB:
+            uqstr = args_model->vals.mvar[expr_idx+1].val.i;
+            mv = mv_lookup(uqstr);
+            mv->flags &= ~VALUE_KNOWN; // but we could still check if result is constant...
+            result=mv->type.i;
             break;
     }
 
@@ -162,4 +182,6 @@ void register_base_prims() {
     add_primitive("loop", prim_group, LOOP);
     add_primitive("print", prim_group, PRINT);
     add_primitive("ls", prim_group, LS);
+    add_primitive("add", prim_group, ADD);
+    add_primitive("sub", prim_group, SUB);
 }
