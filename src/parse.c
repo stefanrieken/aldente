@@ -39,7 +39,7 @@ int parse(FILE * file, int depth) {
     int exp_start = code->len;
     int vars_start = vars_model->len;
 
-    int uqstr;
+    intptr_t uqstr;
     char * str;
 
     //parse_error = NULL;
@@ -76,7 +76,7 @@ int parse(FILE * file, int depth) {
             case PT_REF:
                 Bytecode c = bytecode_for_primitive(pv.as_str); // returns 0 if no prim; TODO more efficient to just always get model with type
                 if (c != 0) {
-                    mv_push_arg((Value) (int) c, (Value) PrimitiveType);
+                    mv_push_arg((Value)(intptr_t) c, (Value) PrimitiveType);
                     void_cmd(c); // reference the primitive
                 } else {
                     // not a primitive reference
@@ -85,11 +85,11 @@ int parse(FILE * file, int depth) {
 
                     if(argn==0) {
                         // if first arg is not a prim, prepend with one
-                        mv_push_arg((Value) PRIM_CALL, (Value) PrimitiveType);
+                        mv_push_arg((Value)(intptr_t) PRIM_CALL, (Value) PrimitiveType);
                         void_cmd(PRIM_CALL); argn++;
                     }
 
-                    mv_push_arg((Value) 0, (Value) mv->type); // TODO set value to type of referenced var
+                    mv_push_arg((Value)(intptr_t) 0, (Value) mv->type); // TODO set value to type of referenced var
                     fit_cmd(REFB, unique_string(pv.as_str)); // ref by name
                 }
 
@@ -99,7 +99,7 @@ int parse(FILE * file, int depth) {
             case PT_OPN:
                 if(argn==0) {
                     // if first arg is not a prim, prepend with one (doesn't make sense for blocks though)
-                    mv_push_arg((Value) PRIM_CALL, (Value) PrimitiveType);
+                    mv_push_arg((Value)(intptr_t) PRIM_CALL, (Value) PrimitiveType);
                     void_cmd(PRIM_CALL); argn++;
                 }
                 int bracket_start=code->len;
@@ -135,12 +135,12 @@ int parse(FILE * file, int depth) {
                     }
                     void_cmd(DONE);
                     vars_model->len = vars_start; // reset var stack model
-                    mv_push_arg((Value) 0, (Value) UndefinedType); // TODO get block result type from block (afterwards)
+                    mv_push_arg((Value)(intptr_t) 0, (Value) UndefinedType); // TODO get block result type from block (afterwards)
             	} else if (pv.as_char == ')') {
                     byte_cmd(EVAL, argn);
-                    int result_type = mv_eval(argn, exp_start);
+                    intptr_t result_type = mv_eval(argn, exp_start);
                     void_cmd(PUSH_RESULT);
-                    ModelValue * mv = mv_push_arg((Value) 0, (Value) result_type);
+                    ModelValue * mv = mv_push_arg((Value)(intptr_t) 0, (Value) result_type);
                     mv->flags &= ~VALUE_KNOWN;
                 }
                 return pv.as_char;

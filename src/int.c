@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <stdbool.h>
+#include <inttypes.h>
 
 #include "pasta.h"
 #include "vars.h"
@@ -12,7 +13,7 @@ enum {
     OR, AND, XOR,
     LOR, LAND,
     MINUS, PLUS, REMAINDER, DIV, TIMES,
-    EQ
+    LT, GT, LTE, GTE, EQ
 };
 
 intptr_t int_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
@@ -74,6 +75,18 @@ intptr_t int_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
                 result *= argstack->vals.arg[i];
             }
             break;
+        case LT:
+            result = argstack->vals.arg[expr_idx+1] < argstack->vals.arg[expr_idx+2];
+            break;
+        case GT:
+            result = argstack->vals.arg[expr_idx+1] > argstack->vals.arg[expr_idx+2];
+            break;
+        case LTE:
+            result = argstack->vals.arg[expr_idx+1] <= argstack->vals.arg[expr_idx+2];
+            break;
+        case GTE:
+            result = argstack->vals.arg[expr_idx+1] >= argstack->vals.arg[expr_idx+2];
+            break;
         case EQ:
             result = argstack->vals.arg[expr_idx+1] == argstack->vals.arg[expr_idx+2];
             break;
@@ -85,14 +98,13 @@ intptr_t int_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
 
 // Dry run integer calculations
 extern Array * args_model;
-extern int IntType;
 intptr_t model_int_prim_group_cb(Array * vars_model, Bytecode cmd, int expr_idx, int expr_start) {
 
     for (int i = expr_idx+1; i < args_model->len; i++) {
-        int type = args_model->vals.mvar[i].type.i;
+        intptr_t type = args_model->vals.mvar[i].type.i;
         if (type != IntType) {
-            printf("Compile time warning: expected Int, got %s\n",
-                    unique_strings->vals.str[vars_model->vals.mvar[type].name]);
+            printf("Compile time warning: expected %" PRIdPTR " Int, got %" PRIdPTR " %s\n", IntType,
+                    type, unique_strings->vals.str[vars_model->vals.mvar[type].name]);
         }
     }
 
@@ -117,5 +129,9 @@ void register_int_prims() {
     add_primitive("%", prim_group, REMAINDER);
     add_primitive("/", prim_group, DIV);
     add_primitive("*", prim_group, TIMES);
+    add_primitive("<", prim_group, LT);
+    add_primitive(">", prim_group, GT);
+    add_primitive("<=", prim_group, LTE);
+    add_primitive(">=", prim_group, GTE);
     add_primitive("=", prim_group, EQ);
 }

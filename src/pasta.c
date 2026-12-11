@@ -12,16 +12,15 @@
 Array * global_ctx;
 Array * argstack;
 
-#define push_arg(n) argstack->vals.arg[argstack->len++] = n
-
 Array * code;
 int pc;
 
 #define fetch_next() code[pc++]
 
 // int == index into global ctx (idx allows for re-allocation)
-int UndefinedType, TypeType, PrimitiveType, IntType, StringType, CtxType, ClosureType;
-int UQSTR_CLOSURE, UQSTR_PARENT;
+// use intptr_t for easier cast to word-sized Value
+intptr_t UndefinedType, TypeType, PrimitiveType, IntType, StringType, CtxType, ClosureType;
+intptr_t UQSTR_CLOSURE, UQSTR_PARENT;
 
 // Dynamically register primitives so that they appear on (model) var stack.
 // This allows both for the model stack to function as parse time lookup table,
@@ -48,7 +47,7 @@ int define_builtin(ModelVariable ** mv, char * name, Value val) {
 }
 
 int add_primitive(char * name, int prim_group, int idx_in_group) {
-    int val = (prim_group << 5) | idx_in_group;
+    intptr_t val = (prim_group << 5) | idx_in_group;
     ModelVariable * mv;
     /* int var =*/ define_builtin(&mv, name, (Value) val);
     mv_set_type(mv, (Value) PrimitiveType, true);
@@ -133,7 +132,7 @@ int unique_string(char * str) {
     // Nothing found, so add
     if(unique_strings->len >= unique_strings->size) {
         unique_strings->size += 256;
-        unique_strings->vals.str = realloc(unique_strings->vals.str, unique_strings->size);
+        unique_strings->vals.str = realloc(unique_strings->vals.str, sizeof(char *) * unique_strings->size);
     }
 
     // store a (hopefully allocation efficient) copy
@@ -148,22 +147,22 @@ void add_builtin_types() {
     // as these are referred to in code. Keep a (struct or value) pointer to this.
     ModelVariable * un, * mv;
 
-    UndefinedType = define_builtin(&un, "Undefined", (Value) 0);
+    UndefinedType = define_builtin(&un, "Undefined", (Value)(intptr_t) 0);
 
-    TypeType = define_builtin(&mv, "Type", (Value) 0);
+    TypeType = define_builtin(&mv, "Type", (Value)(intptr_t) 0);
     mv_set_type(un, (Value) TypeType, true);
     mv_set_type(mv, (Value) TypeType, true);
 
-    PrimitiveType = define_builtin(&mv, "Primitive", (Value) 0);
+    PrimitiveType = define_builtin(&mv, "Primitive", (Value)(intptr_t) 0);
     mv_set_type(mv, (Value) TypeType, true);
-    IntType = define_builtin(&mv, "Int", (Value) 0);
+    IntType = define_builtin(&mv, "Int", (Value)(intptr_t) 0);
     mv_set_type(mv, (Value) TypeType, true);
-    StringType = define_builtin(&mv, "String", (Value) 0);
+    StringType = define_builtin(&mv, "String", (Value)(intptr_t) 0);
     mv_set_type(mv, (Value) TypeType, true);
 
-    CtxType = define_builtin(&mv, "Context", (Value) 0);
+    CtxType = define_builtin(&mv, "Context", (Value)(intptr_t) 0);
     mv_set_type(mv, (Value) TypeType, true);
-    ClosureType = define_builtin(&mv, "Closure", (Value) 0);
+    ClosureType = define_builtin(&mv, "Closure", (Value)(intptr_t) 0);
     mv_set_type(mv, (Value) TypeType, true);
 
     UQSTR_CLOSURE = unique_string("(closure)");
@@ -208,7 +207,7 @@ int main (int argc, char ** argv) {
         }
         void_cmd(DONE);
         intptr_t result = run_code(global_ctx);
-        if (isatty(fileno(stdin))) printf("[%d]\n> ", result);
+        if (isatty(fileno(stdin))) printf("[%ld]\n> ", result);
         code->len--; // remove DONE to append more (alternative: cleanup previous code)
         pc--; // same
     }

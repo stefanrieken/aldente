@@ -34,7 +34,7 @@ intptr_t base_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
             // That is OK until you want to keep ctxs as structs. But that is for later.
             saved_pc = pc;
             saved_ctx = ctx->len;
-            int closure = argstack->vals.arg[expr_idx+1]; // = index of closure at ctx
+            intptr_t closure = argstack->vals.arg[expr_idx+1]; // = index of closure at ctx
             define(ctx, UQSTR_PARENT, (Value) closure); // = index of closure at ctx
             pc = ctx->vals.var[closure].value.i;
             result = run_code(ctx);
@@ -128,7 +128,7 @@ intptr_t model_base_prim_group_cb(Array * vars_model, Bytecode cmd, int expr_idx
             for (int i=expr_idx+1;i<args_model->len;i++) {
                 UniqueString name = (UniqueString) args_model->vals.mvar[i].val.i;
                 //printf("Modeling %s\n", unique_strings->vals.str[name]);
-                mv = mv_add_var(name, (Value) 0);
+                mv = mv_add_var(name, (Value)(intptr_t) 0);
                 mv->flags=IS_ARG; // no known value
                 mv_set_type(mv, (Value) UndefinedType, false);
             }
