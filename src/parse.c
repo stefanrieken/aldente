@@ -8,6 +8,7 @@
 // implement things like a memory buffer in the REPL.
 int buf;
 int line, col;
+char * filename;
 
 int read_char(FILE * infile) {
     if (buf != -1) {
@@ -88,7 +89,7 @@ int parse(FILE * file, int depth) {
                         void_cmd(PRIM_CALL); argn++;
                     }
 
-                    ModelValue * ref = mv_push_arg((Value)(intptr_t) mv->val.i, (Value) mv->type); // TODO set value to type of referenced var
+                    ModelValue * ref = mv_push_arg((Value)(intptr_t) mv->val.i, (Value) mv->type);
                     ref->flags = mv->flags; // TODO refine
                     fit_cmd(REFB, unique_string(pv.as_str)); // ref by name
                 }
@@ -169,7 +170,7 @@ int parse(FILE * file, int depth) {
 
 pe:
     if (parse_error) { // TODO we might be nested in multiple parses here
-        printf("Parse error: %s at stdin:%d,%d\n", parse_error, line, col);
+        printf("Parse error: %s at %s:%d,%d\n", parse_error, filename, line, col);
         code->len = exp_start;
         vars_model->len = vars_start;
         args_model->len = 0;

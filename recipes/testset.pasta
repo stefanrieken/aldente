@@ -19,7 +19,7 @@ define tests_run: 0;
 define succeeded: 0;
 
 define test: (bind {
-    args comment: expected: result:;
+    args comment:String expected:Int result:Int;
 
     add tests_run: 1;
 

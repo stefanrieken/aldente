@@ -179,7 +179,7 @@ void add_builtin_types() {
     UQSTR_PARENT  = unique_string("(parent)");
 }
 
-extern char * parse_error;
+extern char * parse_error, * filename;
 extern int line, col;
 extern int buf;
 
@@ -228,13 +228,14 @@ int main (int argc, char ** argv) {
 
     FILE * file;
     for (int i=1;i<argc;i++) {
-        if (strcmp(argv[i], "-") == 0) { parse_and_run(stdin); continue; }
+        if (strcmp(argv[i], "-") == 0) { filename="stdin"; parse_and_run(stdin); continue; }
         // else
         if ((file = fopen(argv[i], "r"))) {
+            filename=argv[i];
             parse_and_run(file);
             fclose(file);
         }
     }
 
-    if (argc == 1) parse_and_run(stdin);
+    if (argc == 1) {filename="stdin"; parse_and_run(stdin);}
 }
