@@ -10,11 +10,10 @@
 int PRIM_CALL;
 
 enum {
-    BIND, CALL, ARGS, DEFINE, SET, RETURN, IF, LOOP, PRINT, LS, ADD, SUB
+    BIND, CALL, ARGS, DEFINE, SET, RETURN, IF, LOOP, PRINT, LS, ADD, SUB, DOLLAR, BNOT, LNOT
 };
 
-void eval() {
-}
+char num_buf[21]; // should fit 2^64
 
 intptr_t base_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
     intptr_t result = 0;
@@ -110,6 +109,17 @@ intptr_t base_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
             var->value.i -= argstack->vals.arg[expr_idx+2];
             result = var->value.i;
             break;
+        case DOLLAR:
+            // TODO allow optional args: ($ <base> <n_pos> val)
+            sprintf(num_buf, "%ld", argstack->vals.arg[expr_idx+1]);
+            result = (intptr_t) num_buf;
+            break;
+        case BNOT:
+            result = ~(argstack->vals.arg[expr_idx+1]);
+            break;
+        case LNOT:
+            result = !(argstack->vals.arg[expr_idx+1]);
+            break;
     }
 
     return result;
@@ -129,21 +139,51 @@ intptr_t model_base_prim_group_cb(Array * vars_model, Bytecode cmd, int expr_idx
             val = &args_model->vals.mvar[expr_idx+1];
             mv = mv_add_var(UQSTR_CLOSURE, val->val);
             mv->flags = val->flags;
-            mv_set_type(mv, (Value) ClosureType, true);
-            result = ClosureType;
+            mv_set_type(mv, (Value) FunctionType, true);
+            result = FunctionType;
             break;
         case CALL:
             val = &args_model->vals.mvar[expr_idx+1];
-            if (val->type.i != ClosureType) { parse_error = "not a function"; }
+            if (val->type.i != FunctionType) { parse_error = "not a function"; }
             break;
-        case ARGS:
+        case ARGS:;
+            int n_args = 0; // real number of args, so either with or without type info
+
             for (int i=expr_idx+1;i<args_model->len;i++) {
-                UniqueString name = (UniqueString) args_model->vals.mvar[i].val.i;
+                val = &args_model->vals.mvar[i];
+                if (val->type.i != LabelType) { parse_error = "not a label"; }
+                if (!(val->flags & VALUE_KNOWN)) { parse_error = "not a static value"; }
+                UniqueString name = (UniqueString) val->val.i;
                 //printf("Modeling %s\n", unique_strings->vals.str[name]);
                 mv = mv_add_var(name, (Value)(intptr_t) 0);
                 mv->flags=IS_ARG; // no known value
-                mv_set_type(mv, (Value) UndefinedType, false);
+               
+                intptr_t t = UndefinedType; 
+                if (i+1<args_model->len) {
+                    val = &args_model->vals.mvar[i+1];
+                    if(val->type.i == TypeType) {
+                        if (!(val->flags & VALUE_KNOWN)) { parse_error = "not a static value"; }
+                        //printf("setting user-defined type: %ld \n", val->val.i);
+                        t = val->val.i;
+                        i++;
+                    }
+                }
+
+                mv_set_type(mv, (Value) t, false);
+                n_args++;
             }
+
+            // Now rewrite the expression for runtime, with type args removed.
+            // NOTE: this is the first point where we rewrite a user expression at compile time.
+            // We can afford this because we have (effectively) checked that all arguments are static.
+            // The user may have provide a "static expression", but we just go with their KNOWN_VALUEs.
+            code->len = expr_start+1; // keep 'args' but reconstruct its name arguments
+            for (int i=0;i<n_args;i++) {
+                //printf("Reconstructing arg %s\n", unique_strings->vals.str[vars_model->vals.mvar[vars_model->len - (n_args-i)].name]);
+                fit_cmd(LBLB, vars_model->vals.mvar[vars_model->len - (n_args-i)].name);
+            }
+            byte_cmd(EVAL, n_args+1);
+
             break;
         case DEFINE:;
             uqstr = args_model->vals.mvar[expr_idx+1].val.i;
@@ -162,6 +202,10 @@ intptr_t model_base_prim_group_cb(Array * vars_model, Bytecode cmd, int expr_idx
             mv = mv_lookup(uqstr);
             mv->flags &= ~VALUE_KNOWN; // but we could still check if result is constant...
             result=mv->type.i;
+            break;
+        case BNOT:
+        case LNOT:
+            result=IntType;
             break;
     }
 
@@ -184,4 +228,7 @@ void register_base_prims() {
     add_primitive("ls", prim_group, LS);
     add_primitive("add", prim_group, ADD);
     add_primitive("sub", prim_group, SUB);
+    add_primitive("$", prim_group, DOLLAR);
+    add_primitive("~", prim_group, BNOT);
+    add_primitive("!", prim_group, LNOT);
 }

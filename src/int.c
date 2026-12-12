@@ -99,19 +99,22 @@ intptr_t int_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
 // Dry run integer calculations
 extern Array * args_model;
 intptr_t model_int_prim_group_cb(Array * vars_model, Bytecode cmd, int expr_idx, int expr_start) {
-
     for (int i = expr_idx+1; i < args_model->len; i++) {
         intptr_t type = args_model->vals.mvar[i].type.i;
         if (type != IntType) {
+            // Pasta actually doesn't care too much about the first arg's Type.
+            // TODO at least some of the integer functions must be very useful to index over pointers.
+            // For now we just flex our compile time abilities and throw warnings all over the place.
             printf("Compile time warning: expected %" PRIdPTR " Int, got %" PRIdPTR " %s\n", IntType,
                     type, unique_strings->vals.str[vars_model->vals.mvar[type].name]);
         }
     }
 
-    // for now just unwind the index and return integer result type
+    intptr_t result = (expr_idx+1 < args_model->len) ? args_model->vals.mvar[expr_idx+1].type.i : IntType; // insure against zero args
+
+    // for now just unwind the index and return the first arg's Type.
     args_model->len -= args_model->len-expr_idx;
-    //printf("You made it to the model int prim group cb. Args left: %d\n", args_model->len);
-    return IntType;
+    return result;
 }
 
 void register_int_prims() {

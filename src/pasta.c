@@ -19,7 +19,7 @@ int pc;
 
 // int == index into global ctx (idx allows for re-allocation)
 // use intptr_t for easier cast to word-sized Value
-intptr_t UndefinedType, TypeType, PrimitiveType, IntType, StringType, CtxType, ClosureType;
+intptr_t UndefinedType, TypeType, PrimitiveType, IntType, LabelType, StringType, CtxType, FunctionType;
 intptr_t UQSTR_CLOSURE, UQSTR_PARENT;
 
 // Dynamically register primitives so that they appear on (model) var stack.
@@ -145,24 +145,34 @@ void add_builtin_types() {
     // Add built-in types so that we may typecheck in future
     // TODO but globablly keep the runtime types rather than the model stack ones,
     // as these are referred to in code. Keep a (struct or value) pointer to this.
+    //
+    // Types are weirdly self-referential, because we refer to them in code by their
+    // offset on the (model or runtime) varstack -- which is still better than by a
+    // direct pointer into the model varstack which may not be accessible at runtime.
+    //
+    // But the result is, types have their own index as their value.
+    //
+    // That is, at least until we make a more elaborate runtime accessible type struct.
     ModelVariable * un, * mv;
 
     UndefinedType = define_builtin(&un, "Undefined", (Value)(intptr_t) 0);
 
-    TypeType = define_builtin(&mv, "Type", (Value)(intptr_t) 0);
+    TypeType = define_builtin(&mv, "Type", (Value)(intptr_t) 1);
     mv_set_type(un, (Value) TypeType, true);
     mv_set_type(mv, (Value) TypeType, true);
 
-    PrimitiveType = define_builtin(&mv, "Primitive", (Value)(intptr_t) 0);
+    PrimitiveType = define_builtin(&mv, "Primitive", (Value)(intptr_t) 2);
     mv_set_type(mv, (Value) TypeType, true);
-    IntType = define_builtin(&mv, "Int", (Value)(intptr_t) 0);
+    IntType = define_builtin(&mv, "Int", (Value)(intptr_t) 3);
     mv_set_type(mv, (Value) TypeType, true);
-    StringType = define_builtin(&mv, "String", (Value)(intptr_t) 0);
+    LabelType = define_builtin(&mv, "Label", (Value)(intptr_t) 4);
+    mv_set_type(mv, (Value) TypeType, true);
+    StringType = define_builtin(&mv, "String", (Value)(intptr_t) 5);
     mv_set_type(mv, (Value) TypeType, true);
 
-    CtxType = define_builtin(&mv, "Context", (Value)(intptr_t) 0);
+    CtxType = define_builtin(&mv, "Context", (Value)(intptr_t) 6);
     mv_set_type(mv, (Value) TypeType, true);
-    ClosureType = define_builtin(&mv, "Closure", (Value)(intptr_t) 0);
+    FunctionType = define_builtin(&mv, "Function", (Value)(intptr_t) 7);
     mv_set_type(mv, (Value) TypeType, true);
 
     UQSTR_CLOSURE = unique_string("(closure)");
@@ -174,6 +184,28 @@ extern int line, col;
 extern int buf;
 
 extern Array * args_model;
+
+void parse_and_run(FILE * file) {
+    if (isatty(fileno(file))) printf("READY.\n> ");
+    line=1; col=0;
+
+    parse_error = NULL;
+    buf = -1;
+
+    while (parse(file, 0) != EOF) {
+        if (parse_error) {
+            if (isatty(fileno(file))) parse_error = NULL; // drop parsing of a file quickly
+            else break;
+            continue;
+        }
+        void_cmd(DONE);
+        intptr_t result = run_code(global_ctx);
+        if (isatty(fileno(file))) printf("[%ld]\n> ", result);
+        code->len--; // remove DONE to append more (alternative: cleanup previous code)
+        pc--; // same
+    }
+    if (isatty(fileno(file))) printf("\n");
+}
 
 int main (int argc, char ** argv) {
     unique_strings = calloc(sizeof(Array), 1);
@@ -194,22 +226,15 @@ int main (int argc, char ** argv) {
     register_base_prims();
     register_int_prims();
 
-    if (isatty(fileno(stdin))) printf("READY.\n> ");
-    line=1; col=0;
-
-    parse_error = NULL;
-    buf = -1;
-
-    while (parse(stdin, 0) != EOF) {
-        if (parse_error) {
-            parse_error = NULL;
-            continue;
+    FILE * file;
+    for (int i=1;i<argc;i++) {
+        if (strcmp(argv[i], "-") == 0) { parse_and_run(stdin); continue; }
+        // else
+        if ((file = fopen(argv[i], "r"))) {
+            parse_and_run(file);
+            fclose(file);
         }
-        void_cmd(DONE);
-        intptr_t result = run_code(global_ctx);
-        if (isatty(fileno(stdin))) printf("[%ld]\n> ", result);
-        code->len--; // remove DONE to append more (alternative: cleanup previous code)
-        pc--; // same
     }
-    if (isatty(fileno(stdin))) printf("\n");
+
+    if (argc == 1) parse_and_run(stdin);
 }

@@ -2,7 +2,7 @@
 A bytecode based Pasta implementation for general (and possibly shell) purposes.
 
 Current status:
-- Can run the majority of the standard Pasta testset (missing some primitives)
+- Can run the standard Pasta testset
 - Demonstrates some compile time checking
 
 ## Common Pasta features

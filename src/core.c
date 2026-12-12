@@ -11,7 +11,7 @@
 #define fetch_next() code->vals.code[pc++]
 
 intptr_t run_code(Array * ctx) {
-    int result = 0;
+    intptr_t result = 0;
     int n;
 
     uint8_t cmd = code->vals.code[pc++];

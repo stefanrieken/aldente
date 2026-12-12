@@ -67,8 +67,7 @@ int parse(FILE * file, int depth) {
             case PT_LBL:
                 uqstr = unique_string(pv.as_str);
                 //str = unique_strings->vals.str[uqstr];
-                mv_push_arg((Value) uqstr, (Value) StringType);
-
+                mv_push_arg((Value) uqstr, (Value) LabelType);
                 fit_cmd(LBLB, uqstr);
                 free(pv.as_str);
                 argn++;
@@ -89,7 +88,8 @@ int parse(FILE * file, int depth) {
                         void_cmd(PRIM_CALL); argn++;
                     }
 
-                    mv_push_arg((Value)(intptr_t) 0, (Value) mv->type); // TODO set value to type of referenced var
+                    ModelValue * ref = mv_push_arg((Value)(intptr_t) mv->val.i, (Value) mv->type); // TODO set value to type of referenced var
+                    ref->flags = mv->flags; // TODO refine
                     fit_cmd(REFB, unique_string(pv.as_str)); // ref by name
                 }
 

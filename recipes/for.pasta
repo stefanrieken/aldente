@@ -1,0 +1,16 @@
+define for: (bind {
+  args start:Int end:Int step:Int fn:Function;
+
+  loop { if (<= start end) {
+  fn start;
+  set start: (+ start 1)
+  }}
+});
+
+for 1 100 1 (bind {
+    args n:Int;
+    print " hello " ($ n)
+});
+
+print "\n"
+
