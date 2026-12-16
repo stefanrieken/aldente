@@ -29,7 +29,7 @@ extern ModelPrimGroupCb model_prim_group_cb[];
 
 // Expose first primitive on base group
 //#define PRIM_CALL (1 << 5)
-extern int PRIM_CALL, PRIM_RETURN; // follow dynamic definition
+extern intptr_t PRIM_CALL, PRIM_RETURN; // follow dynamic definition
 
 typedef enum CoreCmd {
     PUSH0,

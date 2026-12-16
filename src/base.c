@@ -8,7 +8,7 @@
 #include "vars.h"
 #include "model.h"
 
-int PRIM_CALL, PRIM_RETURN;
+intptr_t PRIM_CALL, PRIM_RETURN;
 
 enum {
     BIND, CALL, ARGS, DEFINE, SET, RETURN, IF, LOOP, PRINT, LS, ADD, SUB, DOLLAR, BNOT, LNOT

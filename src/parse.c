@@ -1,4 +1,6 @@
 #include <stdlib.h>
+#include <inttypes.h>
+
 #include "../../alphabetti/src/tokenize.h"
 #include "pasta.h"
 #include "vars.h"
@@ -31,29 +33,6 @@ extern Array * args_model;
 
 char * parse_error;
 
-void print_node(IrNode * n) {
-    printf("Parsed node: ");
-    while (n != NULL) {
-        if(n->type == STRB || n->type == LBLB || n->type == REFB) printf("%s ", unique_strings->vals.str[n->value.i]);
-        else if(n->type == PUSHB) printf("%d ", n->value.i);
-        else if(n->type == SKIP) printf(" {...} ");
-        else if(n->type == PUSH_RESULT) printf(" (...) ");
-        else if(n->type >= N_CMDS) printf("[prim %d] ", n->value.i);
-        else printf("? %d ", n->type);
-        if (n->next != 0) {
-            n += n->next;
-        } else n = NULL;
-    }
-    printf("\n");
-}
-
-IrNode * chain_blk_expr(IrBlock * blk, IrNode * blk_prev, IrNode * expr) {
-    IrNode * expr_node = ir_node(SKIP, (Value)(intptr_t) expr);
-    if (blk_prev == NULL) {blk->exprs = expr_node; }
-    else { blk_prev->next = expr_node - blk_prev; }
-    return expr_node; // new blk_prev
-}
-
 int parse(FILE * file, int depth) {
     ParsedType pt;
     ParsedValue pv;
@@ -68,60 +47,59 @@ int parse(FILE * file, int depth) {
     intptr_t uqstr;
     char * str;
 
-    // This should eventually replace the model arg stack.
-    // For now it is just an exercise in filling out its form
-    blk = ir_block_new(blk); // We even allow subexprs to be multi-statement..!
-    IrNode * blk_prev = NULL;
-    IrNode * exp = NULL, * prev = NULL;
+    // Start a new 'block' registry (also used for (potentially multi-part) subexprs)
+    // We leave closing it to our caller. This allows them to reference what we parsed.
+    // (And yes, maybe the caller should have opened this as well then, idk.)
+    ir_block_open_sub();
 
     while (!parse_error && (pt = next_token(file, depth == 0 ? '\n' : EOF, &pv)) != PT_END) {
 
         switch(pt) {
             case PT_STR:
-                if (argn == 0) {// parse_error = "not an expression (TODO inject return)"; break;  }
+                if (argn == 0) {
                     mv_push_arg((Value) PRIM_RETURN, (Value) PrimitiveType);
-                    exp = ir_node(PRIM_RETURN, (Value) PRIM_RETURN); prev = exp;
+                    ir_expr_append(PRIM_RETURN, (Value) PRIM_RETURN);
                     void_cmd(PRIM_RETURN); argn++;
                 }
                 uqstr = unique_string(pv.as_str);
                 str = unique_strings->vals.str[uqstr];
 
                 mv_push_arg((Value) str, (Value) StringType);
-                prev = ir_chain(prev, STRB, (Value) uqstr);
+                ir_expr_append(STRB, (Value) uqstr);
                 fit_cmd(STRB, uqstr);
                 free(pv.as_str);
                 argn++;
                 break;
             case PT_CHR:
             case PT_INT:
-                if (argn == 0) { //parse_error = "not an expression (TODO inject return)"; break;  }
+                if (argn == 0) {
                     mv_push_arg((Value) PRIM_RETURN, (Value) PrimitiveType);
-                    exp = ir_node(PRIM_RETURN, (Value) PRIM_RETURN); prev = exp;
+                    ir_expr_append(PRIM_RETURN, (Value) PRIM_RETURN);
                     void_cmd(PRIM_RETURN); argn++;
                 }
                 mv_push_arg((Value) pv.as_int, (Value) IntType);
-                prev = ir_chain(prev, PUSHB, (Value) pv.as_int);
+                ir_expr_append(PUSHB, (Value) (Value) pv.as_int);
                 fit_cmd(PUSHB, pv.as_int);
                 argn++;
                 break;
             case PT_LBL:
-                if (argn == 0) {// parse_error = "not an expression (TODO inject return)"; break;  }
+                if (argn == 0) {
                     mv_push_arg((Value) PRIM_RETURN, (Value) PrimitiveType);
-                    exp = ir_node(PRIM_RETURN, (Value) PRIM_RETURN); prev = exp;
+                    ir_expr_append(PRIM_RETURN, (Value) PRIM_RETURN);
                     void_cmd(PRIM_RETURN); argn++;
                 }
                 uqstr = unique_string(pv.as_str);
                 //str = unique_strings->vals.str[uqstr];
                 mv_push_arg((Value) uqstr, (Value) LabelType);
                 fit_cmd(LBLB, uqstr);
-                prev = ir_chain(prev, LBLB, (Value) uqstr);
+                ir_expr_append(LBLB, (Value) uqstr);
                 free(pv.as_str);
                 argn++;
                 break;
             case PT_REF:
                 Bytecode c = bytecode_for_primitive(pv.as_str); // returns 0 if no prim; TODO more efficient to just always get model with type
                 if (c != 0) {
-                    exp = ir_node(c, (Value)(intptr_t) c); prev = exp;
+                    ir_expr_append(c, (Value)(intptr_t) c);
                     mv_push_arg((Value)(intptr_t) c, (Value) PrimitiveType);
                     void_cmd(c); // reference the primitive
                 } else {
@@ -132,13 +110,13 @@ int parse(FILE * file, int depth) {
                     if(argn==0) {
                         // if first arg is not a prim, prepend with one
                         mv_push_arg((Value)(intptr_t) PRIM_CALL, (Value) PrimitiveType);
-                        exp = ir_node(PRIM_CALL, (Value)PRIM_CALL); prev = exp;
+                        ir_expr_append(PRIM_CALL, (Value)PRIM_CALL);
                         void_cmd(PRIM_CALL); argn++;
                     }
 
                     ModelValue * ref = mv_push_arg((Value)(intptr_t) mv->val.i, (Value) mv->type);
                     ref->flags = mv->flags; // TODO refine
-                    prev = ir_chain(prev, REFB, (Value) pv.as_str);
+                    ir_expr_append(REFB, (Value) pv.as_str);
                     fit_cmd(REFB, unique_string(pv.as_str)); // ref by name
                 }
 
@@ -149,7 +127,7 @@ int parse(FILE * file, int depth) {
                 if(argn==0) {
                     // if first arg is not a prim, prepend with one (doesn't make sense for blocks though)
                     mv_push_arg((Value) PRIM_CALL, (Value) PrimitiveType);
-                    exp = ir_node(PRIM_CALL, (Value) PRIM_CALL); prev = exp;
+                    ir_expr_append(PRIM_CALL, (Value) PRIM_CALL);
                     void_cmd(PRIM_CALL); argn++;
                 }
                 int bracket_start=code->len;
@@ -163,7 +141,7 @@ int parse(FILE * file, int depth) {
                     //printf("Bracket type mismatch: %c %c\n", pv.as_char, close);
 
                 if (pv.as_char == '{') {
-                    prev = ir_chain(prev, SKIP, (Value)(intptr_t) blk);
+                    ir_expr_append(SKIP, (Value)(intptr_t) blk); // this is the parsed block that we kept active a little longer just for this
                     int here = code->len;
                     code->len = bracket_start;
                     long_cmd(SKIP, here-(bracket_start+4));
@@ -173,9 +151,9 @@ int parse(FILE * file, int depth) {
                     // A bracketed expression gets its own block stuct too.
                     // This is "correct" because a) the expression is a lhs value
                     // and b) we happen to allow subexpr sequences: (foo bar; baz boo)
-                    prev = ir_chain(prev, PUSH_RESULT, (Value)(intptr_t) blk);
+                    ir_expr_append(PUSH_RESULT, (Value)(intptr_t) blk); // this is the parsed subexpr that we kept active a little longer just for this
                 }
-                blk = blk->parent;
+                ir_block_close_sub(); // NOW we can return expression sequence admin to our own
                 argn++;
                 break;
             case PT_CLS:
@@ -188,8 +166,7 @@ int parse(FILE * file, int depth) {
                     if (argn != 0) {
                         // close current expression
                         byte_cmd(EVAL, argn);
-                        blk_prev = chain_blk_expr(blk, blk_prev, exp);
-                        print_node(exp); exp = NULL; prev = NULL; // TODO do something with the result
+                        ir_block_add_current_expr(); // TODO do something with the result
                         mv_eval(argn, exp_start);
                     }
                     void_cmd(DONE);
@@ -197,8 +174,7 @@ int parse(FILE * file, int depth) {
                     mv_push_arg((Value)(intptr_t) 0, (Value) UndefinedType); // TODO get block result type from block (afterwards)
             	} else if (pv.as_char == ')') {
                     byte_cmd(EVAL, argn);
-                    blk_prev = chain_blk_expr(blk, blk_prev, exp);
-                    print_node(exp); exp = NULL; prev = NULL; // TODO do something with the result
+                    ir_block_add_current_expr(); // TODO do something with the result
                     intptr_t result_type = mv_eval(argn, exp_start);
                     void_cmd(PUSH_RESULT);
                     ModelValue * mv = mv_push_arg((Value)(intptr_t) 0, (Value) result_type);
@@ -209,8 +185,7 @@ int parse(FILE * file, int depth) {
             case PT_SEP:
                 if (argn == 0) continue;
                 byte_cmd(EVAL, argn);
-                blk_prev = chain_blk_expr(blk, blk_prev, exp);
-                print_node(exp); exp = NULL; prev = NULL; // TODO do something with the result
+                ir_block_add_current_expr(); // TODO do something with the result
                 mv_eval(argn, exp_start);
                 argn = 0;
                 exp_start = code->len;
@@ -227,8 +202,7 @@ int parse(FILE * file, int depth) {
 
     if (argn > 0) {
         byte_cmd(EVAL, argn);
-        blk_prev = chain_blk_expr(blk, blk_prev, exp);
-        print_node(exp); exp = NULL; prev = NULL; // TODO do something with the result
+        ir_block_add_current_expr(); // TODO do something with the result
         mv_eval(argn, exp_start);
     }
 

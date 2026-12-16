@@ -1,4 +1,10 @@
-
+/**
+ * Model both var- and argstack to get a compile time overview of parsed code.
+ * We even go so far as to 'dry run' primitives to do compile time checks and tweaks.
+ *
+ * This may eventually get replaced by the node-based approach in ir.h / ir.c ,
+ * as not-yet-sequenced-out, linked-listed code is easier to analyze and tweak.
+ */
 typedef enum ModelVarFlags {
     VALUE_KNOWN = 1,     // Distinguish e.g. between a zero and a null value. known == (temporal) const
     EXPLICIT_TYPE = 2,   // User-provided vs. derived type
