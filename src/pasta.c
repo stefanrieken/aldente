@@ -9,6 +9,7 @@
 #include "pasta.h"
 #include "vars.h"
 #include "model.h"
+#include "ir.h"
 
 Array * global_ctx;
 Array * argstack;
@@ -221,6 +222,7 @@ int main (int argc, char ** argv) {
     global_ctx = calloc(sizeof(Array), 1);
 
     init_models(); // the model var- and argstack
+    ir_init();     // the new alternative internal representation
     add_builtin_types();
 
     n_prim_groups = 1; // reserve first prim group to encode core commands

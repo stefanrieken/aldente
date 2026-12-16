@@ -2,6 +2,7 @@ typedef unsigned char Bytecode;
 
 struct Variable;
 struct ModelVariable;
+struct IrNode;
 
 // One-for-all array type
 typedef struct {
