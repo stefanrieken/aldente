@@ -49,7 +49,10 @@ int parse(FILE * file, int depth) {
 
         switch(pt) {
             case PT_STR:
-                if (argn == 0) { parse_error = "not an expression (TODO inject return)"; break;  }
+                if (argn == 0) {// parse_error = "not an expression (TODO inject return)"; break;  }
+                    mv_push_arg((Value)(intptr_t) PRIM_RETURN, (Value) PrimitiveType);
+                    void_cmd(PRIM_RETURN); argn++;
+                }
                 uqstr = unique_string(pv.as_str);
                 str = unique_strings->vals.str[uqstr];
                 mv_push_arg((Value) str, (Value) StringType);
@@ -60,7 +63,10 @@ int parse(FILE * file, int depth) {
                 break;
             case PT_CHR:
             case PT_INT:
-                if (argn == 0) { parse_error = "not an expression (TODO inject return)"; break;  }
+                if (argn == 0) { //parse_error = "not an expression (TODO inject return)"; break;  }
+                    mv_push_arg((Value)(intptr_t) PRIM_RETURN, (Value) PrimitiveType);
+                    void_cmd(PRIM_RETURN); argn++;
+                }
                 mv_push_arg((Value) pv.as_int, (Value) IntType);
                 fit_cmd(PUSHB, pv.as_int);
                 argn++;

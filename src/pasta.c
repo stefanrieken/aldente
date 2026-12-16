@@ -4,6 +4,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <stdbool.h>
+#include <inttypes.h>
 
 #include "pasta.h"
 #include "vars.h"
@@ -200,7 +201,7 @@ void parse_and_run(FILE * file) {
         }
         void_cmd(DONE);
         intptr_t result = run_code(global_ctx);
-        if (isatty(fileno(file))) printf("[%ld]\n> ", result);
+        if (isatty(fileno(file))) printf("[%" PRIdPTR "]\n> ", result);
         code->len--; // remove DONE to append more (alternative: cleanup previous code)
         pc--; // same
     }

@@ -13,6 +13,7 @@ typedef struct {
         intptr_t * arg;
         struct Variable * var;
         struct ModelVariable * mvar;
+        struct IrNode * node;
     } vals;
 } Array;
 
@@ -27,7 +28,7 @@ extern ModelPrimGroupCb model_prim_group_cb[];
 
 // Expose first primitive on base group
 //#define PRIM_CALL (1 << 5)
-extern int PRIM_CALL; // follow dynamic definition
+extern int PRIM_CALL, PRIM_RETURN; // follow dynamic definition
 
 typedef enum CoreCmd {
     PUSH0,

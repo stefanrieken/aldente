@@ -2,12 +2,13 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <stdbool.h>
+#include <inttypes.h>
 
 #include "pasta.h"
 #include "vars.h"
 #include "model.h"
 
-int PRIM_CALL;
+int PRIM_CALL, PRIM_RETURN;
 
 enum {
     BIND, CALL, ARGS, DEFINE, SET, RETURN, IF, LOOP, PRINT, LS, ADD, SUB, DOLLAR, BNOT, LNOT
@@ -111,7 +112,7 @@ intptr_t base_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
             break;
         case DOLLAR:
             // TODO allow optional args: ($ <base> <n_pos> val)
-            sprintf(num_buf, "%ld", argstack->vals.arg[expr_idx+1]);
+            sprintf(num_buf, "%" PRIdPTR, argstack->vals.arg[expr_idx+1]);
             result = (intptr_t) num_buf;
             break;
         case BNOT:
@@ -221,7 +222,7 @@ void register_base_prims() {
     add_primitive("args", prim_group, ARGS);
     add_primitive("define", prim_group, DEFINE);
     add_primitive("set", prim_group, SET);
-    add_primitive("return", prim_group, RETURN);
+    PRIM_RETURN = add_primitive("return", prim_group, RETURN);
     add_primitive("if", prim_group, IF);
     add_primitive("loop", prim_group, LOOP);
     add_primitive("print", prim_group, PRINT);
