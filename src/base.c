@@ -51,7 +51,8 @@ intptr_t base_prim_group_cb(Array * ctx, Bytecode cmd, int expr_idx) {
             }
             break;
         case DEFINE:
-            result = define(ctx, (UniqueString) argstack->vals.arg[expr_idx+1], (Value) argstack->vals.arg[expr_idx+2]);
+            result = argstack->vals.arg[expr_idx+2];
+            define(ctx, (UniqueString) argstack->vals.arg[expr_idx+1], (Value) result);
             break;
         case SET:
             result = argstack->vals.arg[expr_idx+2];

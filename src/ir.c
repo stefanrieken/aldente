@@ -141,7 +141,7 @@ void ir_block_expr_done() {
 
     IrBlock * blk = (IrBlock *) node(active_block);
     IrNode * exprs = node(blk->exprs);
-    IrNode * expr = node(exprs->value.i);
+//    IrNode * expr = node(exprs->value.i);
 
     // start next expression node:
 
@@ -155,6 +155,70 @@ void ir_block_expr_done() {
 
     inserted->value.i = index(ir_node(0, (Value)(intptr_t) 0)); // The expr's sentinel
 
-    printf("Parsed node: ");
-    print_node(expr);
+//    printf("Parsed node: ");
+//    print_node(expr);
+}
+
+void ir_block_to_code(IrBlock * blk);
+
+void ir_expr_to_code(IrNode * expr) {
+    // Now we need to know what kind of commands we have been putting into this list.
+    
+    IrNode * s = node(expr->next); // the sentinel
+    IrNode * n = node(s->next);
+
+    int count = 0;
+    while(n != s) {
+        switch(n->type) {
+            case PUSHB:
+            case STRB:
+            case LBLB:
+            case REFB:
+                fit_cmd(n->type, n->value.i);
+                break;
+            case SKIP:
+                int bracket_start=code->len;
+                long_cmd(SKIP, 0); // reserve this space
+  
+                ir_block_to_code((IrBlock *) node(n->value.i));
+                void_cmd(DONE);
+
+                int here = code->len;
+                code->len = bracket_start; // go back to reserved space
+                long_cmd(SKIP, here-(bracket_start+4));
+                code->len = here; // and back to here and now
+                break;
+            case PUSH_RESULT:
+                ir_block_to_code((IrBlock *) node(n->value.i));
+                void_cmd(PUSH_RESULT);
+                break;
+            
+            default:
+                if (n->type >= N_CMDS) void_cmd(n->value.i); // type = value = a primitive
+                else printf("Unrecognized node type %d\n", n->type);
+                break;
+        }
+        n = node(n->next);
+        count++;
+    }
+
+    if(count > 0) byte_cmd(EVAL, count);
+}
+
+void ir_block_to_code(IrBlock * blk) {
+
+    IrNode * s = node(blk->exprs); // sentinel
+    IrNode * n = node(s->next);
+
+    while(n != s) {
+        ir_expr_to_code(node(n->value.i));
+        n = node(n->next);
+    }    
+}
+
+void ir_sequence_out() {
+    ir_block_to_code((IrBlock *) node(active_block));
+    void_cmd(DONE);
+    
+    nodes->len = 0; // bye bye
 }

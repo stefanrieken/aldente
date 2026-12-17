@@ -203,6 +203,12 @@ void parse_and_run(FILE * file) {
         void_cmd(DONE);
         intptr_t result = run_code(global_ctx);
         if (isatty(fileno(file))) printf("[%" PRIdPTR "]\n> ", result);
+/**/
+        printf("And the IR variant:\n");
+        ir_sequence_out();
+        result = run_code(global_ctx);
+/**/
+        if (isatty(fileno(file))) printf("[%" PRIdPTR "]\n> ", result);
         code->len--; // remove DONE to append more (alternative: cleanup previous code)
         pc--; // same
     }

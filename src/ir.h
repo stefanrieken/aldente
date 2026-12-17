@@ -2,12 +2,11 @@
  * Node-based Intermediate Representation.
  *
  * This presently creates its own model alongside those of model.h / model.c ,
- * for now merely as a formal exercise. Eventually it should facilitate macro-
- * like transformations (aka 'micros') that also perform compile time analysis,
- * and ultimately this should allow us to sequence out a final bytecode form.
+ * and produces its own code alongside the direct code generation in parse.c .
  *
- * This should replace resp. the "dry run" primitives from model.h / model.c
- * and the direct code generation from parse.c , eventually.
+ * Eventually it should also facilitate macro-like transformations (aka
+ * 'micros') that also perform stack modeling and compile time analysis on par
+ * with the present facilities from model.c , and so supplant the latter.
  *
  * The short lifespan of the list nodes allows for all of the node space to
  * be regularly cleared without requiring a garbage collector.
@@ -50,3 +49,6 @@ void ir_expr_append(Bytecode type, Value value);
 void ir_block_open_sub();
 void ir_block_close_sub(Bytecode as_type);
 void ir_block_expr_done();
+
+void ir_sequence_out();
+
