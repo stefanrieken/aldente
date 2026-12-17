@@ -37,22 +37,16 @@ typedef struct IrNode {
  * it coincides with the common node lifecycle.
  */
 typedef struct IrBlock {
-    struct IrBlock * parent;
-    IrNode * exprs;
+    int parent;
+    int exprs; // a circular list starting at its tail, the last unused tail ultimately becoming its sentinel
+               // exprs in this list also start at their tail, but have a separate sentinel
 } IrBlock;
 
-extern Array * nodes;
-extern IrBlock * blk;
+//extern Array * nodes;
 
 void ir_init();
 
-// IrNode * ir_node (Bytecode type, Value value);
-// IrNode * ir_chain (IrNode * prev, Bytecode type, Value value); // preferably use:
 void ir_expr_append(Bytecode type, Value value);
-
-// IrBlock * ir_block_new(IrBlock * parent); // preferably use:
 void ir_block_open_sub();
-void ir_block_close_sub();
-
-// IrNode * ir_block_chain_expr(IrBlock * blk, IrNode * blk_prev, IrNode * expr); // preferably use:
-void ir_block_add_current_expr();
+void ir_block_close_sub(Bytecode as_type);
+void ir_block_expr_done();

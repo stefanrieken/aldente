@@ -116,8 +116,9 @@ int parse(FILE * file, int depth) {
 
                     ModelValue * ref = mv_push_arg((Value)(intptr_t) mv->val.i, (Value) mv->type);
                     ref->flags = mv->flags; // TODO refine
-                    ir_expr_append(REFB, (Value) pv.as_str);
-                    fit_cmd(REFB, unique_string(pv.as_str)); // ref by name
+                    uqstr = unique_string(pv.as_str);
+                    ir_expr_append(REFB, (Value) uqstr);
+                    fit_cmd(REFB, uqstr); // ref by name
                 }
 
                 free(pv.as_str);
@@ -141,7 +142,7 @@ int parse(FILE * file, int depth) {
                     //printf("Bracket type mismatch: %c %c\n", pv.as_char, close);
 
                 if (pv.as_char == '{') {
-                    ir_expr_append(SKIP, (Value)(intptr_t) blk); // this is the parsed block that we kept active a little longer just for this
+                    ir_block_close_sub(SKIP);
                     int here = code->len;
                     code->len = bracket_start;
                     long_cmd(SKIP, here-(bracket_start+4));
@@ -151,9 +152,8 @@ int parse(FILE * file, int depth) {
                     // A bracketed expression gets its own block stuct too.
                     // This is "correct" because a) the expression is a lhs value
                     // and b) we happen to allow subexpr sequences: (foo bar; baz boo)
-                    ir_expr_append(PUSH_RESULT, (Value)(intptr_t) blk); // this is the parsed subexpr that we kept active a little longer just for this
+                    ir_block_close_sub(PUSH_RESULT);
                 }
-                ir_block_close_sub(); // NOW we can return expression sequence admin to our own
                 argn++;
                 break;
             case PT_CLS:
@@ -166,7 +166,7 @@ int parse(FILE * file, int depth) {
                     if (argn != 0) {
                         // close current expression
                         byte_cmd(EVAL, argn);
-                        ir_block_add_current_expr(); // TODO do something with the result
+                        ir_block_expr_done();
                         mv_eval(argn, exp_start);
                     }
                     void_cmd(DONE);
@@ -174,7 +174,7 @@ int parse(FILE * file, int depth) {
                     mv_push_arg((Value)(intptr_t) 0, (Value) UndefinedType); // TODO get block result type from block (afterwards)
             	} else if (pv.as_char == ')') {
                     byte_cmd(EVAL, argn);
-                    ir_block_add_current_expr(); // TODO do something with the result
+                    ir_block_expr_done();
                     intptr_t result_type = mv_eval(argn, exp_start);
                     void_cmd(PUSH_RESULT);
                     ModelValue * mv = mv_push_arg((Value)(intptr_t) 0, (Value) result_type);
@@ -185,7 +185,7 @@ int parse(FILE * file, int depth) {
             case PT_SEP:
                 if (argn == 0) continue;
                 byte_cmd(EVAL, argn);
-                ir_block_add_current_expr(); // TODO do something with the result
+                ir_block_expr_done();
                 mv_eval(argn, exp_start);
                 argn = 0;
                 exp_start = code->len;
@@ -202,7 +202,7 @@ int parse(FILE * file, int depth) {
 
     if (argn > 0) {
         byte_cmd(EVAL, argn);
-        ir_block_add_current_expr(); // TODO do something with the result
+        ir_block_expr_done();
         mv_eval(argn, exp_start);
     }
 
